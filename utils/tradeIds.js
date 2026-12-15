@@ -11,4 +11,18 @@ function parseListingButtonId(customId) {
   return match ? match[1] : null;
 }
 
-module.exports = { listingButtonId, confirmationButtonId, parseListingButtonId };
+function parseLegacyTradeAcceptId(customId) {
+  const match = /^trade_accept_(\d{17,20})(?:_(.+))?$/.exec(customId || '');
+  if (!match) return null;
+  return {
+    userId: match[1],
+    mmRequested: ['true', '1', 'yes', 'mm'].includes((match[2] || '').toLowerCase())
+  };
+}
+
+module.exports = {
+  listingButtonId,
+  confirmationButtonId,
+  parseListingButtonId,
+  parseLegacyTradeAcceptId
+};

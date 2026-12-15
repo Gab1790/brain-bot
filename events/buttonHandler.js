@@ -7,7 +7,45 @@ const {
   PermissionFlagsBits
 } = require('discord.js');
 const db = require('../utils/db');
-const { confirmationButtonId, parseListingButtonId } = require('../utils/tradeIds');
+const {
+  confirmationButtonId,
+  parseListingButtonId,
+  parseLegacyTradeAcceptId
+} = require('../utils/tradeIds');
+
+async function openLegacyTradeChannel(interaction, ownerId, mmRequested) {
+  if (ownerId === interaction.user.id) {
+    return interaction.reply({ content: '❌ Tu ne peux pas ouvrir un trade avec toi-même.', ephemeral: true });
+  }
+  await interaction.deferReply({ ephemeral: true });
+  const config = db.getConfig(interaction.guildId);
+  const permissionOverwrites = [
+    { id: interaction.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+    ...[ownerId, interaction.user.id].map(id => ({
+      id,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+    }))
+  ];
+  const mmRoles = mmRequested ? config.mm_roles : [];
+  for (const roleId of mmRoles) {
+    permissionOverwrites.push({
+      id: roleId,
+      allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+    });
+  }
+  try {
+    const channel = await interaction.guild.channels.create({
+      name: `trade-${interaction.user.username}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 90),
+      type: ChannelType.GuildText,
+      permissionOverwrites
+    });
+    await channel.send(`<@${ownerId}> <@${interaction.user.id}>${mmRoles.map(id => ` <@&${id}>`).join('')}\n🤝 Salon privé créé pour organiser votre trade.`);
+    await interaction.editReply({ content: `✅ Salon privé créé : <#${channel.id}>` });
+  } catch (error) {
+    console.error('Erreur création du salon de trade historique :', error);
+    await interaction.editReply({ content: "❌ Impossible de créer le salon privé. Vérifie les permissions du bot." });
+  }
+}
 
 async function openTradeChannel(interaction, listingId) {
   const ad = db.getAd(listingId);
@@ -148,6 +186,11 @@ module.exports = async interaction => {
 
   const listingId = parseListingButtonId(interaction.customId);
   if (listingId) return openTradeChannel(interaction, listingId);
+
+  const legacyTrade = parseLegacyTradeAcceptId(interaction.customId);
+  if (legacyTrade) {
+    return openLegacyTradeChannel(interaction, legacyTrade.userId, legacyTrade.mmRequested);
+  }
 
   const confirmationMatch = interaction.customId.match(/^trade_confirm_success_(.+)$/);
   if (confirmationMatch) return confirmSuccessfulTrade(interaction, confirmationMatch[1]);
