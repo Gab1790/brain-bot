@@ -65,7 +65,7 @@ client.on('interactionCreate', async interaction => {
       return;
     }
 
-    if (interaction.isButton()) {
+    if (interaction.isButton() || interaction.isStringSelectMenu()) {
       await handleButton(interaction);
       return;
     }
