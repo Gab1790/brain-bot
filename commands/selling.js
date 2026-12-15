@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const db = require('../utils/db');
 const { getBrainrotImageUrl } = require('../utils/fandomImage');
+const { listingButtonId } = require('../utils/tradeIds');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -58,13 +59,13 @@ module.exports = {
     // Si aucune image fournie par l'utilisateur, on cherche l'image du Brainrot sur le wiki Fandom
     let fandomThumbnailUrl = null;
     if (!adData.image_url) {
-      fandomThumbnailUrl = await getBrainrotImageUrl(adData.item_name);
+      fandomThumbnailUrl = await getBrainrotImageUrl(adData.item_name, config.thumbnail || null);
     }
 
     const embed = new EmbedBuilder()
       .setTitle('🛒 VENTE')
       .setColor(config.embed_color)
-      .setDescription(`🏷️ **Nom :** ${adData.item_name}\n📦 **Quantité :** ${adData.quantity}\n💰 **Prix :** ${adData.min_price} - ${adData.max_price}\n💳 **Paiement :** ${adData.payment}\n🛡️ **Middleman :** ${adData.middleman}\n👤 **Vendeur :** <@${adData.user_id}>`)
+      .setDescription(`🏷️ **Nom :** ${adData.item_name}\n📦 **Quantité :** ${adData.quantity}\n💰 **Prix :** ${adData.min_price} - ${adData.max_price}\n💳 **Paiement :** ${adData.payment}\n🛡️ **Middleman :** ${adData.middleman}\n⭐ **Réputation :** ${db.getReputation(guildId, interaction.user.id)}\n👤 **Vendeur :** <@${adData.user_id}>`)
       .setFooter({ text: `${interaction.guild.name} • ID: ${adId}`, iconURL: interaction.guild.iconURL() })
       .setTimestamp();
 
@@ -82,22 +83,22 @@ module.exports = {
 
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
-        .setCustomId(`mp_${adId}`)
-        .setLabel('💬 MP')
+        .setCustomId(listingButtonId(adId))
+        .setLabel('🤝 Faire une offre')
         .setStyle(ButtonStyle.Primary)
     );
 
     try {
+      db.createAd(adData);
       const channel = await interaction.guild.channels.fetch(config.sell_channel);
       const message = await channel.send({ embeds: [embed], components: [row] });
 
-      adData.message_id = message.id;
-      adData.channel_id = channel.id;
-      db.createAd(adData);
+      db.updateAdMessage(adId, message.id, channel.id);
 
       await interaction.editReply({ content: `✅ Ton annonce a été publiée avec succès dans <#${channel.id}> !` });
     } catch (err) {
       console.error(err);
+      db.closeAd(adId);
       await interaction.editReply({ content: "❌ Erreur lors de la publication de l'annonce. Vérifiez les permissions du bot dans le salon configuré." });
     }
   }

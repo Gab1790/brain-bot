@@ -1,25 +1,33 @@
-const fetch = require('node-fetch');
-
 const WIKI_API_URL = 'https://stealabrainrot.fandom.com/api.php';
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1h
 
 // Cache mémoire simple : nom (lowercase) -> { url, at }
 const cache = new Map();
 
-async function getBrainrotImageUrl(itemName) {
-    if (!itemName || !itemName.trim()) return null;
-    const key = itemName.trim().toLowerCase();
+function cleanItemName(itemName) {
+    return String(itemName || '')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/\bx\s*\d+\b/gi, ' ')
+        .replace(/\b(Rainbow|Gold|Diamond|Bloodrot|Candy|Lava|Galaxy|Normal)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+async function getBrainrotImageUrl(itemName, fallbackUrl = null) {
+    const searchTerm = cleanItemName(itemName);
+    if (!searchTerm) return fallbackUrl;
+    const key = searchTerm.toLowerCase();
 
     const cached = cache.get(key);
     if (cached && (Date.now() - cached.at) < CACHE_TTL_MS) {
-        return cached.url;
+        return cached.url || fallbackUrl;
     }
 
     try {
         const params = new URLSearchParams({
             action: 'query',
             generator: 'search',
-            gsrsearch: itemName,
+            gsrsearch: searchTerm,
             gsrlimit: '1',
             prop: 'pageimages',
             piprop: 'thumbnail',
@@ -27,26 +35,22 @@ async function getBrainrotImageUrl(itemName) {
             format: 'json'
         });
 
-        const res = await fetch(`${WIKI_API_URL}?${params.toString()}`);
+        const res = await fetch(`${WIKI_API_URL}?${params.toString()}`, {
+            signal: AbortSignal.timeout(2500)
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-
-        let url = null;
         const pages = data?.query?.pages;
-        if (pages) {
-            const firstPage = Object.values(pages)[0];
-            if (firstPage && firstPage.thumbnail && firstPage.thumbnail.source) {
-                url = firstPage.thumbnail.source;
-            }
-        }
+        const firstPage = pages ? Object.values(pages)[0] : null;
+        const url = firstPage?.thumbnail?.source || null;
 
         cache.set(key, { url, at: Date.now() });
-        return url;
+        return url || fallbackUrl;
     } catch (err) {
         console.error(`Erreur récupération image Fandom pour "${itemName}":`, err.message);
         cache.set(key, { url: null, at: Date.now() });
-        return null;
+        return fallbackUrl;
     }
 }
 
-module.exports = { getBrainrotImageUrl };
+module.exports = { getBrainrotImageUrl, cleanItemName };

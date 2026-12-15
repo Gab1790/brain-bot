@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const db = require('../utils/db');
+const { listingButtonId } = require('../utils/tradeIds');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -47,6 +48,9 @@ module.exports = {
                 `💳 **Paiement :** ${ad.payment}\n` +
                 `🛡️ **Middleman :** ${ad.middleman}\n` +
                 `👤 **Auteur :** <@${ad.user_id}>\n` +
+                (ad.message_id && ad.channel_id
+                    ? `[Ouvrir l'annonce](https://discord.com/channels/${guildId}/${ad.channel_id}/${ad.message_id})\n`
+                    : '') +
                 `🆔 \`${ad.id}\``;
 
             embed.addFields({
@@ -64,8 +68,8 @@ module.exports = {
                 const index = i + j;
                 row.addComponents(
                     new ButtonBuilder()
-                        .setCustomId(`mp_${ad.id}`)
-                        .setLabel(`${ad.type === 'SELL' ? '💬' : '✅'} Offre #${index + 1}`)
+                        .setCustomId(listingButtonId(ad.id))
+                        .setLabel(`${ad.type === 'SELL' ? 'Offre' : 'Recherche'} #${index + 1}`)
                         .setStyle(ad.type === 'SELL' ? ButtonStyle.Primary : ButtonStyle.Success)
                 );
             });
